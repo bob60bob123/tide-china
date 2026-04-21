@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>潮汐 · 活着的数据</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --deep: #030712;
+      --abyss: #0a1628;
+      --midnight: #111827;
+      --surface: #1e3a5f;
+      --biolum: #06b6d4;
+      --biolum-glow: rgba(6, 182, 212, 0.4);
+      --biolum-soft: rgba(6, 182, 212, 0.15);
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --text-primary: #f8fafc;
+      --text-secondary: rgba(248, 250, 252, 0.6);
+      --text-muted: rgba(248, 250, 252, 0.35);
+      --card-bg: rgba(17, 24, 39, 0.6);
+      --card-border: rgba(255, 255, 255, 0.08);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Syne', sans-serif;
+      background: var(--deep);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    .atmosphere {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .atmosphere::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 100%, var(--biolum-soft) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 20% 80%, rgba(6, 182, 212, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse 50% 30% at 80% 70%, rgba(6, 182, 212, 0.06) 0%, transparent 45%);
+    }
+
+    .atmosphere::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.035;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    }
+
+    .particles { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+
+    .particle {
+      position: absolute;
+      width: 3px;
+      height: 3px;
+      background: var(--biolum);
+      border-radius: 50%;
+      opacity: 0;
+      animation: float-particle 8s infinite ease-in-out;
+    }
+
+    @keyframes float-particle {
+      0%, 100% { opacity: 0; transform: translateY(0) scale(0.5); }
+      20% { opacity: 0.7; }
+      80% { opacity: 0.3; }
+      100% { opacity: 0; transform: translateY(-100vh) scale(1); }
+    }
+
+    .container {
+      position: relative;
+      z-index: 10;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(180deg, var(--deep) 0%, transparent 100%);
+    }
+
+    .logo {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      color: var(--biolum);
+      text-transform: uppercase;
+    }
+
+    .city-select-wrap { position: relative; }
+
+    .city-select {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 500;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px 40px 10px 16px;
+      color: var(--text-primary);
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%2306b6d4' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      backdrop-filter: blur(12px);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+      min-width: 220px;
+    }
+
+    .city-select:focus {
+      outline: none;
+      border-color: var(--biolum);
+      box-shadow: 0 0 0 3px var(--biolum-glow);
+    }
+
+    .city-select option {
+      background: var(--abyss);
+      color: var(--text-primary);
+    }
+
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      padding: 120px 24px 80px;
+    }
+
+    .hero-content { text-align: center; position: relative; z-index: 10; }
+
+    .tide-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 400;
+      letter-spacing: 0.3em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .tide-height {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(5rem, 18vw, 12rem);
+      font-weight: 800;
+      line-height: 0.9;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      position: relative;
+      display: inline-block;
+    }
+
+    .tide-height::before {
+      content: attr(data-value);
+      position: absolute;
+      inset: 0;
+      color: var(--biolum);
+      opacity: 0.15;
+      filter: blur(30px);
+      animation: pulse-glow 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 0.1; transform: scale(1); }
+      50% { opacity: 0.25; transform: scale(1.02); }
+    }
+
+    .tide-height .unit {
+      font-size: 0.25em;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-left: 0.1em;
+      vertical-align: baseline;
+    }
+
+    .tide-meta {
+      display: flex;
+      gap: 16px;
+      margin-top: 32px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .meta-tag {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      padding: 8px 16px;
+      border-radius: 100px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .meta-tag.status-rising {
+      background: rgba(6, 182, 212, 0.15);
+      border: 1px solid var(--biolum);
+      color: var(--biolum);
+    }
+
+    .meta-tag.status-falling {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--danger);
+      color: var(--danger);
+    }
+
+    .meta-tag.status-static {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid var(--warning);
+      color: var(--warning);
+    }
+
+    .meta-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      animation: dot-pulse 2s ease-in-out infinite;
+    }
+
+    .status-rising .meta-dot { background: var(--biolum); }
+    .status-falling .meta-dot { background: var(--danger); }
+    .status-static .meta-dot { background: var(--warning); }
+
+    @keyframes dot-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.7; }
+    }
+
+    .city-name {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-top: 40px;
+      letter-spacing: 0.02em;
+    }
+
+    .update-time {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .best-time-card {
+      position: absolute;
+      bottom: 15%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 20px 32px;
+      text-align: center;
+      backdrop-filter: blur(20px);
+      z-index: 20;
+    }
+
+    .best-time-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      font-weight: 400;
+      letter-spacing: 0.2em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .best-time-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--warning);
+      letter-spacing: 0.05em;
+    }
+
+    .ocean {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 35vh;
+      z-index: 5;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .wave-container {
+      position: absolute;
+      bottom: 0;
+      left: -100%;
+      width: 300%;
+      height: 100%;
+    }
+
+    .wave-container svg { position: absolute; bottom: 0; width: 100%; height: 100%; }
+    .wave-path { fill: var(--abyss); }
+    .wave-1 { animation: wave-drift 12s linear infinite; opacity: 0.7; }
+    .wave-2 { animation: wave-drift 9s linear infinite reverse; opacity: 0.5; bottom: 5px; }
+    .wave-3 { animation: wave-drift 15s linear infinite; opacity: 0.35; bottom: 10px; }
+
+    @keyframes wave-drift {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(33.333%); }
+    }
+
+    .chart-section {
+      position: relative;
+      z-index: 10;
+      padding: 80px 24px 120px;
+      background: linear-gradient(180deg, transparent 0%, var(--abyss) 20%);
+    }
+
+    .chart-card {
+      max-width: 900px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 32px;
+      backdrop-filter: blur(20px);
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .chart-title {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 20px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .legend-dot.primary { background: var(--biolum); }
+    .legend-dot.current { background: var(--warning); }
+
+    #tideChart {
+      max-height: 300px;
+      transition: opacity 0.3s ease;
+    }
+
+    #tideChart.loading { opacity: 0.4; }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 32px;
+    }
+
+    .info-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .info-card .label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 8px;
+    }
+
+    .info-card .value {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .info-card .value.high { color: var(--biolum); }
+    .info-card .value.low { color: var(--danger); }
+
+    .forecast-section {
+      position: relative;
+      z-index: 10;
+      padding: 60px 24px 100px;
+      background: var(--abyss);
+    }
+
+    .forecast-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+      margin-bottom: 32px;
+      letter-spacing: 0.15em;
+    }
+
+    .forecast-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      max-width: 700px;
+      margin: 0 auto;
+    }
+
+    .forecast-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 24px 20px;
+      text-align: center;
+      backdrop-filter: blur(20px);
+    }
+
+    .forecast-card .date {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .forecast-card .tide-row {
+      font-size: 0.9rem;
+      margin: 8px 0;
+      color: var(--text-secondary);
+    }
+
+    .forecast-card .tide-row.high { color: var(--biolum); }
+    .forecast-card .tide-row.low { color: var(--danger); }
+
+    /* 月相展示 */
+    .moon-section {
+      position: relative;
+      z-index: 10;
+      padding: 60px 24px 40px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .moon-container {
+      display: flex;
+      align-items: center;
+      gap: 40px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 30px 50px;
+      backdrop-filter: blur(12px);
+    }
+
+    .moon-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .moon-visual {
+      position: relative;
+      width: 100px;
+      height: 100px;
+    }
+
+    .moon-disc {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 50%, #bdbdbd 100%);
+      position: relative;
+      overflow: hidden;
+      box-shadow:
+        0 0 30px rgba(255, 255, 255, 0.3),
+        0 0 60px rgba(255, 255, 255, 0.1),
+        inset -8px -8px 20px rgba(0, 0, 0, 0.15);
+      animation: moon-rotate 60s linear infinite;
+    }
+
+    @keyframes moon-rotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .moon-shadow {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background: var(--deep);
+      transform-origin: left center;
+      transition: transform 0.8s ease-out, width 0.8s ease-out;
+    }
+
+    .moon-craters {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background-image:
+        radial-gradient(circle at 30% 25%, rgba(180,180,180,0.4) 0%, transparent 8%),
+        radial-gradient(circle at 65% 35%, rgba(180,180,180,0.3) 0%, transparent 6%),
+        radial-gradient(circle at 45% 60%, rgba(180,180,180,0.35) 0%, transparent 10%),
+        radial-gradient(circle at 25% 70%, rgba(180,180,180,0.25) 0%, transparent 5%),
+        radial-gradient(circle at 70% 75%, rgba(180,180,180,0.3) 0%, transparent 7%);
+    }
+
+    .moon-glow {
+      position: absolute;
+      inset: -20px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%);
+      pointer-events: none;
+      animation: moon-pulse 4s ease-in-out infinite;
+    }
+
+    @keyframes moon-pulse {
+      0%, 100% { opacity: 0.5; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.05); }
+    }
+
+    .moon-info {
+      text-align: left;
+      min-width: 160px;
+    }
+
+    .moon-phase-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+
+    .moon-illumination {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--biolum);
+      margin-bottom: 4px;
+    }
+
+    .moon-days {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    /* 地月相对位置 */
+    .earth-moon-section {
+      position: relative;
+      z-index: 10;
+      padding: 40px 24px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .em-container {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 30px 50px 40px;
+      backdrop-filter: blur(12px);
+      width: 100%;
+      max-width: 600px;
+    }
+
+    .em-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .em-visual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 60px;
+    }
+
+    .orbit-ring {
+      position: relative;
+      width: 200px;
+      height: 200px;
+    }
+
+    .earth {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1e90ff 0%, #0066cc 40%, #003366 100%);
+      box-shadow:
+        0 0 20px rgba(30, 144, 255, 0.5),
+        inset -8px -8px 15px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+
+    .earth-surface {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background:
+        radial-gradient(ellipse at 30% 30%, rgba(34, 139, 34, 0.6) 0%, transparent 30%),
+        radial-gradient(ellipse at 60% 50%, rgba(34, 139, 34, 0.5) 0%, transparent 25%),
+        radial-gradient(ellipse at 25% 70%, rgba(34, 139, 34, 0.4) 0%, transparent 20%);
+    }
+
+    .earth-marker {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: var(--biolum);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--biolum);
+      animation: marker-pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes marker-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.7; }
+    }
+
+    .moon-orbit {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border: 1px dashed rgba(255, 255, 255, 0.15);
+      border-radius: 50%;
+    }
+
+    .orbit-direction {
+      position: absolute;
+      top: -30px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--biolum);
+      opacity: 0.8;
+      white-space: nowrap;
+    }
+
+    .orbit-direction::after {
+      content: '↺';
+      margin-left: 4px;
+      animation: direction-spin 3s linear infinite;
+    }
+
+    @keyframes direction-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .moon-orbit .moon {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: all 0.8s ease-out;
+    }
+
+    .moon-body {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f5f5f5 0%, #d0d0d0 50%, #a0a0a0 100%);
+      box-shadow:
+        0 0 15px rgba(255, 255, 255, 0.4),
+        inset -4px -4px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .em-info {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 180px;
+    }
+
+    .em-city, .em-position, .em-distance {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .em-city-label, .em-pos-label, .em-dist-label {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .em-city-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .em-pos-value {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      color: var(--biolum);
+    }
+
+    .em-dist-value {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    footer {
+      position: relative;
+      z-index: 10;
+      text-align: center;
+      padding: 40px 24px;
+      background: var(--deep);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .api-badge {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      padding: 8px 14px;
+      border-radius: 6px;
+      background: rgba(6, 182, 212, 0.15);
+      border: 1px solid var(--biolum);
+      color: var(--biolum);
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .loading-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .loading-spinner {
+      width: 48px;
+      height: 48px;
+      border: 3px solid var(--card-border);
+      border-top-color: var(--biolum);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 768px) {
+      .tide-height { font-size: clamp(4rem, 20vw, 6rem); }
+      .info-grid { grid-template-columns: repeat(2, 1fr); }
+      .forecast-grid { grid-template-columns: 1fr; max-width: 320px; }
+      .chart-card { padding: 20px 16px; }
+      .chart-legend { display: none; }
+      .best-time-card { padding: 16px 24px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="atmosphere"></div>
+<div class="particles" id="particles"></div>
+<div class="loading-overlay" id="loadingOverlay"><div class="loading-spinner"></div></div>
+
+<header>
+  <div class="logo">Tidewatch</div>
+  <div class="city-select-wrap">
+    <select class="city-select" id="citySelect" aria-label="选择沿海城市"></select>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-content">
+    <div class="tide-label">当前潮位</div>
+    <div class="tide-height" id="currentTide" data-value="--">--<span class="unit">m</span></div>
+
+    <div class="tide-meta">
+      <div class="meta-tag status-rising" id="tideStatus">
+        <span class="meta-dot"></span>
+        <span id="statusText">加载中</span>
+      </div>
+      <div class="meta-tag" style="background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1);">
+        <span id="cityName">--</span>
+      </div>
+    </div>
+
+    <div class="city-name" id="updateTime">实时更新于 --:--</div>
+  </div>
+
+  <div class="best-time-card">
+    <div class="best-time-label">最佳赶海</div>
+    <div class="best-time-value" id="bestTime">--:-- - --:--</div>
+  </div>
+</section>
+
+<div class="ocean">
+  <div class="wave-container wave-1">
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="none">
+      <path class="wave-path" d="M0,150 C300,250 600,50 900,150 C1200,250 1200,150 1200,150 L1200,300 L0,300 Z"/>
+    </svg>
+  </div>
+  <div class="wave-container wave-2">
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="none">
+      <path class="wave-path" d="M0,180 C250,80 550,280 850,180 C1150,80 1200,150 1200,150 L1200,300 L0,300 Z"/>
+    </svg>
+  </div>
+  <div class="wave-container wave-3">
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="none">
+      <path class="wave-path" d="M0,120 C350,220 650,20 950,120 C1250,220 1200,150 1200,150 L1200,300 L0,300 Z"/>
+    </svg>
+  </div>
+</div>
+
+<section class="chart-section">
+  <div class="chart-card">
+    <div class="chart-header">
+      <div class="chart-title">24小时潮汐曲线</div>
+      <div class="chart-legend">
+        <div class="legend-item"><span class="legend-dot primary"></span> 潮位</div>
+        <div class="legend-item"><span class="legend-dot current"></span> 现在</div>
+      </div>
+    </div>
+    <canvas id="tideChart"></canvas>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <div class="label">最高潮</div>
+        <div class="value high" id="highTide">--m @ --:--</div>
+      </div>
+      <div class="info-card">
+        <div class="label">最低潮</div>
+        <div class="value low" id="lowTide">--m @ --:--</div>
+      </div>
+      <div class="info-card">
+        <div class="label">潮流</div>
+        <div class="value" id="tideDirection">--</div>
+      </div>
+      <div class="info-card">
+        <div class="label">水温</div>
+        <div class="value" id="waterTemp">--°C</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="forecast-section">
+  <div class="forecast-title">未来3天预报</div>
+  <div class="forecast-grid">
+    <div class="forecast-card" id="day1">
+      <div class="date">明天 --</div>
+      <div class="tide-row high">高潮 --:-- — --m</div>
+      <div class="tide-row low">低潮 --:-- — --m</div>
+    </div>
+    <div class="forecast-card" id="day2">
+      <div class="date">后天 --</div>
+      <div class="tide-row high">高潮 --:-- — --m</div>
+      <div class="tide-row low">低潮 --:-- — --m</div>
+    </div>
+    <div class="forecast-card" id="day3">
+      <div class="date">大后天 --</div>
+      <div class="tide-row high">高潮 --:-- — --m</div>
+      <div class="tide-row low">低潮 --:-- — --m</div>
+    </div>
+  </div>
+</section>
+
+<!-- 地月相对位置 -->
+<section class="earth-moon-section" id="earthMoonSection">
+  <div class="em-container">
+    <div class="em-label">地月相对位置</div>
+    <div class="em-visual">
+      <div class="orbit-ring">
+        <div class="earth" id="earthDisc">
+          <div class="earth-surface"></div>
+          <div class="earth-marker" id="earthMarker"></div>
+        </div>
+        <div class="moon-orbit" id="moonOrbit">
+          <div class="moon" id="moonOrbital">
+            <div class="moon-body"></div>
+          </div>
+        </div>
+      </div>
+      <div class="em-info">
+        <div class="em-city">
+          <span class="em-city-label">当前位置</span>
+          <span class="em-city-name" id="emCityName">--</span>
+        </div>
+        <div class="em-position">
+          <span class="em-pos-label">月球方位</span>
+          <span class="em-pos-value" id="emPosition">--</span>
+        </div>
+        <div class="em-distance">
+          <span class="em-dist-label">月地距离</span>
+          <span class="em-dist-value" id="emDistance">384,400 km</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 月相展示 -->
+<section class="moon-section" id="moonSection">
+  <div class="moon-container">
+    <div class="moon-label">实时月相</div>
+    <div class="moon-visual">
+      <div class="moon-disc" id="moonDisc">
+        <div class="moon-shadow" id="moonShadow"></div>
+        <div class="moon-craters"></div>
+      </div>
+      <div class="moon-glow"></div>
+    </div>
+    <div class="moon-info">
+      <div class="moon-phase-name" id="moonPhaseName">--</div>
+      <div class="moon-illumination" id="moonIllumination">--%</div>
+      <div class="moon-days" id="moonDays">--</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  数据来源：TideTimes Global · 和风天气 · 国家海洋信息中心
+</footer>
+
+<div class="api-badge" id="apiBadge">LIVE</div>
+
+<script>
+// ========== 中国沿海城市完整列表 (来自TideTimes Global) ==========
+const COASTAL_CITIES = [
+  // 辽宁
+  { id: "P2872", name: "丹东", port: "丹东", region: "辽宁", coords: "40.1,124.4" },
+  { id: "P2951", name: "大连 · 老虎滩", port: "大连", region: "辽宁", coords: "38.9,121.7" },
+  { id: "P2886", name: "鲅鱼圈", port: "营口", region: "辽宁", coords: "40.3,122.1" },
+  { id: "P2785", name: "营口", port: "营口", region: "辽宁", coords: "40.6,122.2" },
+  { id: "P2738", name: "菊花岛", port: "葫芦岛", region: "辽宁", coords: "40.5,120.8" },
+  { id: "P2953", name: "锦州港", port: "锦州", region: "辽宁", coords: "40.8,121.1" },
+
+  // 河北
+  { id: "P2490", name: "山海关", port: "秦皇岛", region: "河北", coords: "40.0,119.8" },
+  { id: "P2454", name: "秦皇岛", port: "秦皇岛", region: "河北", coords: "39.9,119.6" },
+  { id: "P2246", name: "京唐港", port: "唐山", region: "河北", coords: "39.2,119.0" },
+  { id: "P2651", name: "曹妃甸", port: "唐山", region: "河北", coords: "38.9,118.5" },
+  { id: "P2643", name: "塘沽", port: "天津", region: "河北", coords: "39.0,117.8" },
+
+  // 山东
+  { id: "P2939", name: "东营港", port: "东营", region: "山东", coords: "38.1,119.0" },
+  { id: "P2232", name: "潍坊港", port: "潍坊", region: "山东", coords: "37.2,119.2" },
+  { id: "P2131", name: "莱州港", port: "莱州", region: "山东", coords: "37.4,119.9" },
+  { id: "P2172", name: "龙口", port: "烟台", region: "山东", coords: "37.7,120.3" },
+  { id: "P2992", name: "蓬莱", port: "烟台", region: "山东", coords: "37.8,120.7" },
+  { id: "P2743", name: "烟台", port: "烟台", region: "山东", coords: "37.6,121.4" },
+  { id: "P2205", name: "威海", port: "威海", region: "山东", coords: "37.5,122.1" },
+  { id: "P2513", name: "成山角", port: "威海", region: "山东", coords: "37.4,122.7" },
+  { id: "P2737", name: "石岛", port: "威海", region: "山东", coords: "36.9,122.4" },
+  { id: "P2717", name: "青岛", port: "青岛", region: "山东", coords: "36.1,120.3" },
+  { id: "P2494", name: "黄岛", port: "青岛", region: "山东", coords: "36.1,120.2" },
+  { id: "P2288", name: "日照港", port: "日照", region: "山东", coords: "35.4,119.6" },
+  { id: "P2591", name: "岚山港", port: "日照", region: "山东", coords: "35.1,119.4" },
+  { id: "P2862", name: "连云港", port: "连云港", region: "江苏", coords: "34.8,119.4" },
+
+  // 江苏
+  { id: "P2257", name: "射阳河口", port: "盐城", region: "江苏", coords: "33.8,120.5" },
+  { id: "P2966", name: "新洋港", port: "盐城", region: "江苏", coords: "33.6,120.5" },
+  { id: "P2372", name: "大丰港", port: "盐城", region: "江苏", coords: "33.3,120.8" },
+  { id: "P2126", name: "弶港", port: "南通", region: "江苏", coords: "32.7,120.9" },
+  { id: "P2313", name: "洋口港", port: "南通", region: "江苏", coords: "32.5,121.4" },
+  { id: "P2919", name: "吕四", port: "南通", region: "江苏", coords: "32.1,121.6" },
+
+  // 上海
+  { id: "P2830", name: "佘山", port: "上海", region: "上海", coords: "31.4,122.2" },
+  { id: "P2761", name: "吴淞", port: "上海", region: "上海", coords: "31.4,121.5" },
+  { id: "P2447", name: "黄浦公园", port: "上海", region: "上海", coords: "31.2,121.5" },
+  { id: "P2523", name: "芦潮港", port: "上海", region: "上海", coords: "30.8,121.8" },
+  { id: "P2739", name: "金山嘴", port: "上海", region: "上海", coords: "30.7,121.4" },
+
+  // 浙江
+  { id: "P2794", name: "乍浦", port: "嘉兴", region: "浙江", coords: "30.6,121.1" },
+  { id: "P2177", name: "澉浦", port: "嘉兴", region: "浙江", coords: "30.4,120.9" },
+  { id: "P2806", name: "岱山", port: "舟山", region: "浙江", coords: "30.2,122.2" },
+  { id: "P2998", name: "沈家门", port: "舟山", region: "浙江", coords: "29.9,122.3" },
+  { id: "P2728", name: "宁波", port: "宁波", region: "浙江", coords: "29.9,121.5" },
+  { id: "P2244", name: "北仑港", port: "宁波", region: "浙江", coords: "29.9,121.8" },
+  { id: "P2793", name: "石浦", port: "宁波", region: "浙江", coords: "29.2,122.0" },
+  { id: "P2735", name: "海门", port: "台州", region: "浙江", coords: "28.7,121.5" },
+  { id: "P2409", name: "温州", port: "温州", region: "浙江", coords: "28.0,120.6" },
+  { id: "P2197", name: "瑞安", port: "温州", region: "浙江", coords: "27.8,120.6" },
+
+  // 福建
+  { id: "P2306", name: "三沙", port: "宁德", region: "福建", coords: "26.9,120.2" },
+  { id: "P2848", name: "闽江口-琯头", port: "福州", region: "福建", coords: "26.1,119.6" },
+  { id: "P2289", name: "马尾", port: "福州", region: "福建", coords: "26.0,119.5" },
+  { id: "P2903", name: "秀屿", port: "莆田", region: "福建", coords: "25.1,119.0" },
+  { id: "P2929", name: "厦门", port: "厦门", region: "福建", coords: "24.4,118.1" },
+  { id: "P2780", name: "后渚", port: "泉州", region: "福建", coords: "24.9,118.7" },
+  { id: "P2243", name: "泉州", port: "泉州", region: "福建", coords: "24.8,118.7" },
+  { id: "P2982", name: "东山", port: "漳州", region: "福建", coords: "23.7,117.5" },
+
+  // 广东
+  { id: "P2558", name: "甲子", port: "汕尾", region: "广东", coords: "23.2,116.6" },
+  { id: "P2364", name: "汕尾", port: "汕尾", region: "广东", coords: "22.8,116.1" },
+  { id: "P2236", name: "蛇口", port: "深圳", region: "广东", coords: "22.3,114.2" },
+  { id: "P2908", name: "广州", port: "广州", region: "广东", coords: "23.1,113.5" },
+  { id: "P2621", name: "横门", port: "中山", region: "广东", coords: "22.6,113.1" },
+  { id: "P2801", name: "九洲港", port: "珠海", region: "广东", coords: "22.3,113.6" },
+  { id: "P2225", name: "珠海港", port: "珠海", region: "广东", coords: "22.0,113.4" },
+  { id: "P2582", name: "湛江", port: "湛江", region: "广东", coords: "20.9,110.6" },
+  { id: "P2967", name: "西葛", port: "茂名", region: "广东", coords: "21.5,111.2" },
+  { id: "P2537", name: "博贺", port: "茂名", region: "广东", coords: "21.5,111.3" },
+  { id: "P2440", name: "硇洲岛", port: "湛江", region: "广东", coords: "21.5,111.1" },
+  { id: "P2799", name: "香港", port: "香港", region: "香港", coords: "22.2,113.9" },
+  { id: "P2943", name: "澳门", port: "澳门", region: "澳门", coords: "22.2,113.6" },
+
+  // 广西
+  { id: "P2669", name: "铁山港", port: "北海", region: "广西", coords: "21.6,109.6" },
+  { id: "P2864", name: "涠洲岛", port: "北海", region: "广西", coords: "21.0,109.1" },
+  { id: "P2462", name: "北海", port: "北海", region: "广西", coords: "21.5,109.1" },
+  { id: "P2284", name: "防城港", port: "防城港", region: "广西", coords: "21.6,108.3" },
+  { id: "P2602", name: "珍珠港", port: "防城港", region: "广西", coords: "21.5,108.2" },
+
+  // 海南
+  { id: "P2944", name: "海口", port: "海口", region: "海南", coords: "20.7,110.4" },
+  { id: "P2483", name: "清澜", port: "文昌", region: "海南", coords: "20.0,110.6" },
+  { id: "P2664", name: "博鳌", port: "琼海", region: "海南", coords: "19.6,110.8" },
+  { id: "P2429", name: "三亚", port: "三亚", region: "海南", coords: "18.2,109.7" },
+  { id: "P2750", name: "莺歌海", port: "乐东", region: "海南", coords: "18.2,109.5" },
+  { id: "P2885", name: "东方", port: "东方", region: "海南", coords: "18.5,108.7" },
+  { id: "P2575", name: "洋浦", port: "儋州", region: "海南", coords: "19.1,108.6" },
+];
+
+// ========== API 配置 ==========
+const API_BASE = 'https://tidetimesglobal.com/api';
+
+// ========== 全局状态 ==========
+let tideChart = null;
+const chartCanvas = document.getElementById('tideChart');
+
+// ========== 初始化 ==========
+function init() {
+  // 创建城市选择下拉菜单
+  const select = document.getElementById('citySelect');
+  COASTAL_CITIES.forEach(city => {
+    const opt = document.createElement('option');
+    opt.value = city.id;
+    opt.textContent = city.name;
+    select.appendChild(opt);
+  });
+
+  // 默认选择秦皇岛
+  select.value = 'P2454';
+
+  // 创建粒子
+  createParticles();
+
+  // 初始化月相
+  initMoonPhase();
+
+  // 初始化地月系统
+  initEarthMoon();
+
+  // 初始化加载
+  loadCityData(select.value);
+}
+
+// ========== 月相计算 ==========
+function initMoonPhase() {
+  const now = new Date();
+
+  // 基于2000年1月6日18:14UTC的新月作为参考点
+  // 朔望月周期: 29.530588853天
+  const synodicMonth = 29.530588853;
+  const referenceNewMoon = new Date(Date.UTC(2000, 0, 6, 18, 14, 0));
+
+  // 计算从参考点到现在的天数
+  const daysSinceNewMoon = (now - referenceNewMoon) / (1000 * 60 * 60 * 24);
+
+  // 计算月相(0-1, 0=新月, 0.5=满月)
+  let phase = (daysSinceNewMoon % synodicMonth) / synodicMonth;
+  if (phase < 0) phase += 1;
+
+  // 月相名称和光照度
+  const illumination = Math.round((1 - Math.cos(phase * 2 * Math.PI)) / 2 * 100);
+  let phaseName, phaseDescription;
+
+  if (phase < 0.031) { phaseName = '新月'; phaseDescription = '月亮不可见'; }
+  else if (phase < 0.219) { phaseName = '峨眉月'; phaseDescription = '眉月如钩'; }
+  else if (phase < 0.281) { phaseName = '上弦月'; phaseDescription = '月之明晦各半'; }
+  else if (phase < 0.469) { phaseName = '盈凸月'; phaseDescription = '月渐盈'; }
+  else if (phase < 0.531) { phaseName = '满月'; phaseDescription = '一轮明月'; }
+  else if (phase < 0.719) { phaseName = '亏凸月'; phaseDescription = '月渐亏'; }
+  else if (phase < 0.781) { phaseName = '下弦月'; phaseDescription = '月之明晦各半'; }
+  else if (phase < 0.969) { phaseName = '残月'; phaseDescription = '残月如钩'; }
+  else { phaseName = '新月'; phaseDescription = '新月来临'; }
+
+  // 计算阴影覆盖比例
+  const shadowPercent = (1 - Math.cos(phase * 2 * Math.PI)) / 2;
+
+  // 更新DOM
+  document.getElementById('moonPhaseName').textContent = phaseName;
+  document.getElementById('moonIllumination').textContent = `光照 ${illumination}%`;
+  document.getElementById('moonDays').textContent = phaseDescription;
+
+  // 设置月亮阴影效果
+  const moonShadow = document.getElementById('moonShadow');
+  if (phase <= 0.5) {
+    // 从右侧开始被遮挡(满月前)
+    moonShadow.style.transform = `scaleX(${1 - shadowPercent * 2})`;
+    moonShadow.style.left = '0';
+    moonShadow.style.transformOrigin = 'left center';
+  } else {
+    // 从左侧开始被遮挡(满月后)
+    moonShadow.style.transform = `scaleX(${(shadowPercent - 0.5) * 2})`;
+    moonShadow.style.left = '50%';
+    moonShadow.style.transformOrigin = 'left center';
+  }
+}
+
+// ========== 地月相对位置 ==========
+function initEarthMoon() {
+  updateEarthMoon();
+}
+
+function updateEarthMoon() {
+  // 计算月相
+  const now = new Date();
+  const synodicMonth = 29.530588853;
+  const referenceNewMoon = new Date(Date.UTC(2000, 0, 6, 18, 14, 0));
+  const daysSinceNewMoon = (now - referenceNewMoon) / (1000 * 60 * 60 * 24);
+  let phase = (daysSinceNewMoon % synodicMonth) / synodicMonth;
+  if (phase < 0) phase += 1;
+
+  // 月球轨道位置 (0度 = 头顶正上方, 90度 = 地平线, 180度 = 正下方)
+  const moonAngle = phase * 360;
+
+  // 计算月球方位 (根据月相)
+  const sunLongitude = ((now.getMonth() * 30 + now.getDate()) / 365) * 360;
+  let moonAzimuth = sunLongitude + phase * 360;
+  moonAzimuth = moonAzimuth % 360;
+
+  // 方位描述
+  let direction, compass;
+  if (moonAzimuth >= 337.5 || moonAzimuth < 22.5) { direction = '北'; compass = 'N'; }
+  else if (moonAzimuth >= 22.5 && moonAzimuth < 67.5) { direction = '东北'; compass = 'NE'; }
+  else if (moonAzimuth >= 67.5 && moonAzimuth < 112.5) { direction = '东'; compass = 'E'; }
+  else if (moonAzimuth >= 112.5 && moonAzimuth < 157.5) { direction = '东南'; compass = 'SE'; }
+  else if (moonAzimuth >= 157.5 && moonAzimuth < 202.5) { direction = '南'; compass = 'S'; }
+  else if (moonAzimuth >= 202.5 && moonAzimuth < 247.5) { direction = '西南'; compass = 'SW'; }
+  else if (moonAzimuth >= 247.5 && moonAzimuth < 292.5) { direction = '西'; compass = 'W'; }
+  else { direction = '西北'; compass = 'NW'; }
+
+  // 月球高度 (简化: 月球升起落下, 最高在南方天空)
+  const moonAltitude = Math.sin(phase * 2 * Math.PI) * 60;
+
+  // 更新显示
+  document.getElementById('emPosition').textContent = `${direction} ${moonAltitude > 0 ? '↑' : '↓'} ${Math.abs(Math.round(moonAltitude))}°`;
+
+  // 设置月球在轨道上的固定位置
+  // 轨道圆心在(100, 100), 半径100
+  // 0度在顶部, 顺时针方向: phase=0新月在右侧, phase=0.5满月在左侧
+  const orbitRadius = 100;
+  const centerX = 100;
+  const centerY = 100;
+  const moonOrbitEl = document.getElementById('moonOrbit');
+  const moonEl = document.querySelector('.moon-orbit .moon');
+
+  // 月球角度: 0度在顶部, 顺时针
+  // phase 0 = 0度(顶部右侧), phase 0.25 = 90度(右侧), phase 0.5 = 180度(左侧), phase 0.75 = 270度(底部)
+  const angleRad = (phase * 2 * Math.PI) - Math.PI / 2; // 从顶部开始, 顺时针
+  const moonX = centerX + orbitRadius * Math.cos(angleRad);
+  const moonY = centerY + orbitRadius * Math.sin(angleRad);
+
+  // 直接设置月球位置
+  moonEl.style.position = 'absolute';
+  moonEl.style.top = `${moonY - 12}px`;
+  moonEl.style.left = `${moonX - 12}px`;
+
+  // 轨道不旋转,保持静态
+  moonOrbitEl.style.transform = 'none';
+
+  // 设置地球上的城市标记位置 (根据城市经纬度)
+  const citySelect = document.getElementById('citySelect');
+  const city = COASTAL_CITIES.find(c => c.id === citySelect.value);
+  if (city && city.coords) {
+    const [lat, lng] = city.coords.split(',').map(Number);
+    const earthMarker = document.getElementById('earthMarker');
+
+    // 标记位置: 经度对应水平位置, 纬度对应垂直位置
+    const markerX = 50 + (lng / 180) * 25;
+    const markerY = 50 - ((lat - 40) / 60) * 30;
+
+    earthMarker.style.top = `${Math.max(15, Math.min(75, markerY))}%`;
+    earthMarker.style.left = `${Math.max(15, Math.min(85, markerX))}%`;
+
+    document.getElementById('emCityName').textContent = city.name;
+  }
+}
+
+// ========== 粒子效果 ==========
+function createParticles() {
+  const container = document.getElementById('particles');
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = `${Math.random() * 100}%`;
+    p.style.bottom = `${Math.random() * 30}%`;
+    p.style.animationDelay = `${Math.random() * 8}s`;
+    p.style.animationDuration = `${6 + Math.random() * 6}s`;
+    container.appendChild(p);
+  }
+}
+
+// ========== 数据加载 ==========
+async function loadCityData(locationId) {
+  showLoading(true);
+  const city = COASTAL_CITIES.find(c => c.id === locationId);
+  if (!city) {
+    showLoading(false);
+    return;
+  }
+
+  try {
+    const today = new Date();
+    const tideData = {
+      cityName: city.name,
+      tidePoints: [],
+      highTide: '--m @ --:--',
+      lowTide: '--m @ --:--',
+      direction: '东南向流 · 0.8节',
+      waterTemp: getWaterTemp(city.region),
+      bestTime: '--:-- - --:--',
+      forecast: []
+    };
+
+    // 获取今天及未来3天的数据
+    for (let d = 0; d < 4; d++) {
+      const date = new Date(today);
+      date.setDate(today.getDate() + d);
+      const dateStr = date.toISOString().split('T')[0].replace(/-/g, '');
+
+      const data = await fetchTideData(locationId, dateStr);
+
+      if (d === 0) {
+        // 今天的数据
+        tideData.tidePoints = data.tideHourly.map(h => parseFloat(h.height));
+        tideData.updateTime = data.updateTime;
+
+        // 找到高低潮
+        const highTides = data.tideTable.filter(t => t.type === 'H').sort((a, b) => new Date(a.fxTime) - new Date(b.fxTime));
+        const lowTides = data.tideTable.filter(t => t.type === 'L').sort((a, b) => new Date(a.fxTime) - new Date(b.fxTime));
+
+        if (highTides.length > 0) {
+          const ht = highTides[0];
+          tideData.highTide = `${parseFloat(ht.height).toFixed(1)}m @ ${formatTime(ht.fxTime)}`;
+        }
+        if (lowTides.length > 0) {
+          const lt = lowTides[0];
+          tideData.lowTide = `${parseFloat(lt.height).toFixed(1)}m @ ${formatTime(lt.fxTime)}`;
+        }
+
+        // 计算最佳赶海时间
+        tideData.bestTime = calcBestTime(tideData.tidePoints);
+      }
+
+      // 预报数据
+      const dayNames = ['明天', '后天', '大后天'];
+      if (d >= 1 && d <= 3) {
+        const highTides = data.tideTable.filter(t => t.type === 'H');
+        const lowTides = data.tideTable.filter(t => t.type === 'L');
+
+        tideData.forecast.push({
+          date: dayNames[d - 1],
+          high: highTides.length > 0 ? `${formatTime(highTides[0].fxTime)} — ${parseFloat(highTides[0].height).toFixed(1)}m` : '--:-- — --m',
+          low: lowTides.length > 0 ? `${formatTime(lowTides[0].fxTime)} — ${parseFloat(lowTides[0].height).toFixed(1)}m` : '--:-- — --m'
+        });
+      }
+    }
+
+    updateUI(city, tideData);
+  } catch (err) {
+    console.error('加载失败:', err);
+  }
+
+  showLoading(false);
+}
+
+async function fetchTideData(locationId, date) {
+  const url = `${API_BASE}/tide?location=${locationId}&date=${date}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('API请求失败');
+  return await res.json();
+}
+
+function formatTime(isoString) {
+  const d = new Date(isoString);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function getWaterTemp(region) {
+  const temps = {
+    '辽宁': '8°C', '河北': '12°C', '天津': '13°C', '山东': '12°C',
+    '江苏': '14°C', '上海': '14°C', '浙江': '15°C', '福建': '18°C',
+    '广东': '22°C', '广西': '22°C', '海南': '26°C', '香港': '24°C',
+    '澳门': '24°C'
+  };
+  return temps[region] || '16°C';
+}
+
+function calcBestTime(tidePoints) {
+  // 计算最佳赶海时间：低潮前后2小时
+  let minTide = tidePoints[0];
+  let minHour = 0;
+
+  for (let h = 0; h < 24; h++) {
+    if (tidePoints[h] < minTide) {
+      minTide = tidePoints[h];
+      minHour = h;
+    }
+  }
+
+  const start = (minHour - 1 + 24) % 24;
+  const end = (minHour + 2) % 24;
+  return `${String(start).padStart(2, '0')}:00 - ${String(end).padStart(2, '0')}:00`;
+}
+
+// ========== UI 更新 ==========
+function updateUI(city, data) {
+  const hourIndex = new Date().getHours();
+  const currentTide = data.tidePoints[hourIndex] || 0;
+  const nextHour = data.tidePoints[(hourIndex + 1) % 24] || currentTide;
+
+  // 更新潮位
+  const tideEl = document.getElementById('currentTide');
+  tideEl.innerHTML = `${currentTide.toFixed(1)}<span class="unit">m</span>`;
+  tideEl.setAttribute('data-value', currentTide.toFixed(1));
+
+  // 更新状态
+  const statusEl = document.getElementById('tideStatus');
+  const statusText = document.getElementById('statusText');
+  statusEl.className = 'meta-tag';
+  if (nextHour > currentTide + 0.05) {
+    statusEl.classList.add('status-rising');
+    statusText.textContent = '涨潮中';
+  } else if (nextHour < currentTide - 0.05) {
+    statusEl.classList.add('status-falling');
+    statusText.textContent = '退潮中';
+  } else {
+    statusEl.classList.add('status-static');
+    statusText.textContent = '平潮';
+  }
+
+  document.getElementById('cityName').textContent = data.cityName || city.name;
+  document.getElementById('updateTime').textContent = data.updateTime
+    ? `实时更新于 ${data.updateTime.split('T')[0].slice(5).replace(/-/g, '/')} ${data.updateTime.split('T')[1].slice(0, 5)}`
+    : `实时更新于 ${new Date().toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })} ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+  document.getElementById('bestTime').textContent = data.bestTime;
+  document.getElementById('highTide').textContent = data.highTide;
+  document.getElementById('lowTide').textContent = data.lowTide;
+  document.getElementById('tideDirection').textContent = data.direction;
+  document.getElementById('waterTemp').textContent = data.waterTemp;
+
+  // 更新预报
+  const dayNames = ['day1', 'day2', 'day3'];
+  data.forecast.forEach((day, i) => {
+    const el = document.getElementById(dayNames[i]);
+    el.innerHTML = `
+      <div class="date">${day.date}</div>
+      <div class="tide-row high">高潮 ${day.high}</div>
+      <div class="tide-row low">低潮 ${day.low}</div>
+    `;
+  });
+
+  // 更新图表
+  createOrUpdateChart(data.tidePoints);
+}
+
+function getDynamicYRange(data) {
+  const min = Math.min(...data);
+  const max = Math.max(...data);
+  const pad = (max - min) * 0.2;
+  return {
+    min: Math.max(0, Math.floor((min - pad) * 10) / 10),
+    max: Math.ceil((max + pad) * 10) / 10
+  };
+}
+
+function createOrUpdateChart(data) {
+  const ctx = chartCanvas.getContext('2d');
+  const hourIndex = new Date().getHours();
+  const yRange = getDynamicYRange(data);
+
+  chartCanvas.classList.add('loading');
+
+  if (tideChart) {
+    tideChart.data.labels = generateLabels();
+    tideChart.data.datasets[0].data = data;
+    tideChart.data.datasets[1].data = data.map((v, i) => i === hourIndex ? v : null);
+    tideChart.options.scales.y.min = yRange.min;
+    tideChart.options.scales.y.max = yRange.max;
+    tideChart.update('active');
+  } else {
+    tideChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: generateLabels(),
+        datasets: [{
+          label: '潮位',
+          data: data,
+          borderColor: '#06b6d4',
+          backgroundColor: 'rgba(6, 182, 212, 0.08)',
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 6,
+          pointHoverBackgroundColor: '#f59e0b'
+        }, {
+          label: '现在',
+          data: data.map((v, i) => i === hourIndex ? v : null),
+          borderColor: '#f59e0b',
+          backgroundColor: '#f59e0b',
+          borderWidth: 0,
+          pointRadius: 8,
+          pointHoverRadius: 10,
+          showLine: false
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(3, 7, 18, 0.95)',
+            titleColor: '#f8fafc',
+            bodyColor: '#f8fafc',
+            borderColor: 'rgba(255,255,255,0.1)',
+            borderWidth: 1,
+            padding: 12,
+            displayColors: false,
+            callbacks: {
+              label: ctx => `${ctx.parsed.y.toFixed(1)}m`
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(255,255,255,0.05)' },
+            ticks: { color: 'rgba(248,250,252,0.4)', maxTicksLimit: 12 }
+          },
+          y: {
+            min: yRange.min,
+            max: yRange.max,
+            grid: { color: 'rgba(255,255,255,0.05)' },
+            ticks: { color: 'rgba(248,250,252,0.4)', callback: v => v + 'm' }
+          }
+        },
+        animation: { duration: 500, easing: 'easeOutQuart' }
+      }
+    });
+  }
+
+  setTimeout(() => {
+    chartCanvas.classList.remove('loading');
+  }, 150);
+}
+
+function generateLabels() {
+  return Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
+}
+
+function showLoading(show) {
+  document.getElementById('loadingOverlay').classList.toggle('active', show);
+}
+
+// ========== 事件绑定 ==========
+document.getElementById('citySelect').addEventListener('change', e => {
+  loadCityData(e.target.value);
+  updateEarthMoon();
+});
+
+// 初始化
+init();
+</script>
+</body>
+</html>
